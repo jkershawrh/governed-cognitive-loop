@@ -8,6 +8,12 @@
 - [`jkershawrh/are-immutable-ledger`](https://github.com/jkershawrh/are-immutable-ledger) owns immutable evidence receipts and proof verification. A receipt is never a credential or execution grant.
 - agent-promotion is optional, non-authoritative proposer-ceiling compatibility metadata.
 
+Cross-system governance primitives are contracted in
+[graduated-authority.md](graduated-authority.md): the third authority
+axis (earned depth) alongside earned authority and time-bounded
+authority, with one validated instantiation (cascade suppression tiers)
+and a planned one (robotic closed-loop autonomy tiers).
+
 The separate `srex-dev/are` and `governance-strata` repositories are not runtime owners in this ecosystem.
 
 Producer repositories own their schemas. This repository therefore exports its versioned DecisionPackage and CloudEvent schemas and does not redefine downstream execution or ledger contracts.
