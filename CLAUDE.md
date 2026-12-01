@@ -13,7 +13,7 @@ pip install -e ".[dev]"
 ## Test
 
 ```bash
-python3 -m pytest tests/ -q                    # 886 tests
+python3 -m pytest tests/ -q                    # 891 tests
 python3 -m pytest tests/test_rubrics.py -v     # 27/27 EDD rubric
 ```
 
@@ -52,7 +52,7 @@ curl -X POST http://localhost:8000/api/v1/scenario/seed \
 
 ```bash
 # Build and push
-podman build --platform linux/amd64 -t quay.io/rh-ee-jkershaw/gcl-demo:latest -f Containerfile .
+podman build --platform linux/amd64 --build-arg GCL_BUILD_COMMIT=$(git rev-parse HEAD) -t quay.io/rh-ee-jkershaw/gcl-demo:latest -f Containerfile .
 podman push quay.io/rh-ee-jkershaw/gcl-demo:latest
 
 # Deploy
@@ -81,6 +81,7 @@ oc apply -f deploy/deployment.yaml
 | GCL_MAX_SCALE_REPLICAS | 20 | Upper bound on any single scale action |
 | GCL_SPIKE_DETECTION_THRESHOLD | 2.0 | Peak-to-baseline ratio for spike detection |
 | GCL_SHED_CONFIDENCE_ALPHA | 0.01 | Sign-test level a latency breach must reach before load is shed |
+| GCL_BUILD_COMMIT | (git HEAD if available) | Source commit recorded on each ledger cycle; set at image build |
 | GCL_COMPLIANCE_AUTO_MIGRATE | true | Migrate on a hard compliance constraint; false alerts only (unless capacity is exhausted) |
 
 ## Conventions

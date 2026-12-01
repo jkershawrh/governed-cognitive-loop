@@ -22,6 +22,7 @@ from gcl.falsification.gate import FalsificationGate
 from gcl.interpreter.interpreter import ObjectiveInterpreter
 from gcl.loop.accountability import AccountabilityTracker
 from gcl.loop.ledger import LedgerClient
+from gcl.version import build_info
 from gcl.predictor.predictor import HorizonPredictor
 
 
@@ -64,7 +65,7 @@ class LoopDriver:
 
         await self._ledger.write_entry(
             "gcl.cycle_start",
-            {"cycle_correlation_id": correlation_id},
+            {"cycle_correlation_id": correlation_id, **build_info()},
             correlation_id,
         )
         # Record what the decision is based on, so it can be replayed and its outcome measured from the

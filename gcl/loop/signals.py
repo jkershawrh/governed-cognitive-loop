@@ -80,6 +80,15 @@ class FleetMetricsSignalSource(SignalSource):
                         source="fleet_metrics",
                         labels=labels,
                     ))
+                if "dropped_rps" in model_data:
+                    # requests refused by admission or load shedding; with throughput_rps it gives the
+                    # dropped share that forward evaluation (G6) checks against its bar
+                    evidence.append(Evidence(
+                        metric="dropped_rps",
+                        value=float(model_data["dropped_rps"]),
+                        source="fleet_metrics",
+                        labels=labels,
+                    ))
                 if "throughput_rps" in model_data:
                     evidence.append(Evidence(
                         metric="throughput_rps",

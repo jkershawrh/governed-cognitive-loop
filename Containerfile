@@ -10,6 +10,10 @@ RUN npm run build
 FROM python:3.11-slim
 WORKDIR /app
 
+# Source commit recorded on every ledger cycle (gcl.cycle_start); pass --build-arg GCL_BUILD_COMMIT=$(git rev-parse HEAD)
+ARG GCL_BUILD_COMMIT=""
+ENV GCL_BUILD_COMMIT=$GCL_BUILD_COMMIT
+
 RUN pip install --no-cache-dir --upgrade pip setuptools wheel
 
 COPY pyproject.toml .
