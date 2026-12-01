@@ -158,6 +158,8 @@ After a decision package is proposed, GCL can accept verified external outcomes 
 
 **Chaos resilience (gcl.cycle_start).** Every cycle begins with a gcl.cycle_start entry in the ledger. If a cycle fails mid-execution (component crash, ledger unavailability, LLM timeout), the incomplete chain is detectable by comparing cycle_start entries against commit/reject entries. The loop recovers gracefully from component failures without data loss or invalid commits.
 
+**Recorded observations (gcl.observe).** Right after gcl.cycle_start, each cycle records the signals it decides on (metric, value, source, evidence id). A forward evaluator can then replay the decision and measure what followed from the ledger alone, without relying on GCL's own outcome assessment (governed-evidence gate G6).
+
 **Time-aware constraints (maintenance windows).** The constraint classifier recognizes time-based evidence (maintenance windows, restricted scaling periods, time-of-day policies). When a maintenance window is active, the classifier produces a hard time constraint that prevents actuation. This ensures the GCL does not scale or migrate during scheduled downtime, even if SLO metrics indicate a breach.
 
 ### 6.6 Optional agent-promotion compatibility

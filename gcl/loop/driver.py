@@ -67,6 +67,18 @@ class LoopDriver:
             {"cycle_correlation_id": correlation_id},
             correlation_id,
         )
+        # Record what the decision is based on, so it can be replayed and its outcome measured from the
+        # ledger alone, without trusting GCL's own account of it.
+        await self._ledger.write_entry(
+            "gcl.observe",
+            {
+                "signals": [
+                    {"metric": s.metric, "value": s.value, "source": s.source, "evidence_id": str(s.id)}
+                    for s in signals
+                ]
+            },
+            correlation_id,
+        )
 
         # Check outcomes from previous commits
         outcomes = self._accountability.check_outcomes(signals)
