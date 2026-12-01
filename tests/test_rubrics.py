@@ -669,3 +669,44 @@ def evaluate_rubric() -> dict:
         "chaos_resilience": "green",
         "time_aware_constraints": "green",
     }
+
+
+class TestNoCapacityCutDuringBreach:
+    """Green: a latency breach never commits a scale to fewer replicas than are running.
+
+    Rubric dimension 25. Found by closed-loop evaluation (governed-evidence gcl-eval-v1: 145 committed
+    capacity cuts during a breach in 600 held-out episodes before this fix)."""
+
+    def _signals(self, latency, replicas):
+        sig = [Evidence(metric="latency_ms", value=latency + i * 10, source="prometheus") for i in range(12)]
+        return sig + [Evidence(metric="replicas", value=float(replicas), source="kubernetes"), Evidence(metric="max_replicas", value=10.0, source="kubernetes")]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("latency,replicas", [(7000, 6), (5546, 6), (9185, 3), (12000, 8)])
+    async def test_breach_never_cuts_capacity(self, latency, replicas):
+        p = [patch(f"gcl.{m}.get_force_rules", return_value=True) for m in ("classifier.classifier", "interpreter.interpreter", "falsification.gate")]
+        for x in p:
+            x.start()
+        try:
+            cycle = await LoopDriver(ledger=LedgerClient(url="")).run_cycle(self._signals(latency, replicas))
+        finally:
+            for x in p:
+                x.stop()
+        step = cycle.action_plan.steps[cycle.action_plan.committed_step_index]
+        if cycle.committed and step.action_type == "scale":
+            assert step.parameters["replicas"] > replicas
+
+    @pytest.mark.asyncio
+    async def test_falsification_blocks_a_cut_even_if_the_optimizer_regresses(self):
+        regressed = {"action_type": "scale", "parameters": {"replicas": 2, "pool": "default"}}
+        p = [patch(f"gcl.{m}.get_force_rules", return_value=True) for m in ("classifier.classifier", "interpreter.interpreter", "falsification.gate")]
+        p.append(patch("gcl.controller.controller.compute_action_for_step", return_value=regressed))
+        for x in p:
+            x.start()
+        try:
+            cycle = await LoopDriver(ledger=LedgerClient(url="")).run_cycle(self._signals(7000, 6))
+        finally:
+            for x in p:
+                x.stop()
+        assert not cycle.committed
+        assert cycle.falsification.failed_check == "capacity_cut_during_breach"

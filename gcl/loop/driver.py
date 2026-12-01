@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import inspect
+
 from typing import Optional
 from uuid import uuid4
 
@@ -105,7 +107,14 @@ class LoopDriver:
             correlation_id,
         )
 
-        action_plan = self._controller.optimize(trajectory, objective, constraints)
+        running = [s.value for s in signals if s.metric == "replicas"]
+        current_replicas = int(max(running)) if running else None
+        # Injected controllers with the older optimize signature keep working; the falsification check
+        # capacity_cut_during_breach still guards them.
+        if "current_replicas" in inspect.signature(self._controller.optimize).parameters:
+            action_plan = self._controller.optimize(trajectory, objective, constraints, current_replicas=current_replicas)
+        else:
+            action_plan = self._controller.optimize(trajectory, objective, constraints)
         await self._ledger.write_entry(
             "gcl.plan",
             action_plan.model_dump(mode="json")

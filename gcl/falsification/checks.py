@@ -127,6 +127,29 @@ def check_scale_magnitude_reasonable(
     return None
 
 
+def check_no_capacity_cut_during_breach(
+    action_step: ActionStep,
+    evidence: list[Evidence],
+    constraints: list[Constraint],
+) -> Optional[str]:
+    """Reject a scale that requests fewer replicas than are running while a hard latency
+    constraint is active: cutting capacity during a latency breach makes it worse."""
+    if action_step.action_type != "scale":
+        return None
+    requested = action_step.parameters.get("replicas")
+    running = [e.value for e in evidence if e.metric == "replicas"]
+    if requested is None or not running:
+        return None
+    current = max(running)
+    breach = any(c.type == ConstraintType.LATENCY and c.hard for c in constraints)
+    if breach and requested < current:
+        return (
+            f"capacity_cut_during_breach: scale requests {requested} replicas while "
+            f"{int(current)} are running and a hard latency constraint is active"
+        )
+    return None
+
+
 def check_migration_target_available(
     action_step: ActionStep,
     evidence: list[Evidence],
