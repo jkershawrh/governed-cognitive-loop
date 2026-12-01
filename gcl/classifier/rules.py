@@ -62,6 +62,25 @@ class RuleEngine:
                 continue
 
             matching = evidence_by_metric.get(metric, [])
+            if rule.get("aggregate") == "median" and matching:
+                # Evaluate once on the median of the samples, so a few noisy readings cannot
+                # declare (or hide) a breach on their own; every sample justifies the result.
+                values = sorted(e.value for e in matching)
+                n = len(values)
+                median = values[n // 2] if n % 2 else (values[n // 2 - 1] + values[n // 2]) / 2
+                if threshold is not None and op_fn(median, threshold):
+                    constraints.append(
+                        Constraint(
+                            type=ConstraintType(ctype_str),
+                            bound=threshold,
+                            hard=hard,
+                            justification_evidence_ids=[e.id for e in matching],
+                            confidence=confidence,
+                            source=ConstraintSource.DETERMINISTIC,
+                        )
+                    )
+                    matched_evidence_ids.update(e.id for e in matching)
+                continue
             for e in matching:
                 if threshold is not None and op_fn(e.value, threshold):
                     constraints.append(

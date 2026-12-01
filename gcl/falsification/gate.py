@@ -9,14 +9,17 @@ from gcl.domain.contracts import (
     FalsificationResult,
     Trajectory,
 )
+from gcl.config import get_settings
 from gcl.domain.enums import Verdict
 from gcl.falsification.checks import (
     check_capacity_available,
     check_compliance_action_valid,
     check_migration_target_available,
+    check_no_capacity_cut_during_breach,
     check_prediction_confidence,
     check_scale_magnitude_reasonable,
     check_shed_load_bounded,
+    check_shed_requires_confident_breach,
     check_warmup_time_realistic,
 )
 from gcl.falsification.llm_adversary import LLMAdversary
@@ -54,6 +57,28 @@ class FalsificationGate:
                 verdict=Verdict.FAILS,
                 failed_check="scale_magnitude_unreasonable",
                 reasoning=magnitude_fail,
+                evidence_ids=evidence_ids,
+            )
+
+        cut_fail = check_no_capacity_cut_during_breach(action_step, evidence, constraints)
+        if cut_fail is not None:
+            return FalsificationResult(
+                action_id=action_id,
+                verdict=Verdict.FAILS,
+                failed_check="capacity_cut_during_breach",
+                reasoning=cut_fail,
+                evidence_ids=evidence_ids,
+            )
+
+        shed_fail = check_shed_requires_confident_breach(
+            action_step, evidence, constraints, get_settings().shed_confidence_alpha
+        )
+        if shed_fail is not None:
+            return FalsificationResult(
+                action_id=action_id,
+                verdict=Verdict.FAILS,
+                failed_check="shed_without_confident_breach",
+                reasoning=shed_fail,
                 evidence_ids=evidence_ids,
             )
 

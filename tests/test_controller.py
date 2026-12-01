@@ -126,8 +126,8 @@ class TestController:
         committed = result.steps[result.committed_step_index]
         assert committed.action_type == "shed_load"
 
-    def test_alert_on_compliance_violation(self, controller):
-        """When a hard COMPLIANCE constraint is active, produce alert."""
+    def test_migrate_on_compliance_violation(self, controller):
+        """When a hard COMPLIANCE constraint is active, migrate to the compliant pool (default policy)."""
         trajectory = _breach_trajectory(3000.0)
         compliance_c = make_constraint(ctype=ConstraintType.COMPLIANCE, bound=1.0, hard=True)
         objective = _make_objective(hard_ids=[compliance_c.id])
@@ -135,7 +135,7 @@ class TestController:
         result = controller.optimize(trajectory, objective, [compliance_c])
         assert result is not None
         committed = result.steps[result.committed_step_index]
-        assert committed.action_type == "alert"
+        assert committed.action_type == "migrate"
 
     def test_compliance_blocks_scale(self, controller):
         """When both COMPLIANCE and LATENCY are hard, committed step must NOT be scale."""
@@ -211,8 +211,8 @@ class TestController:
         committed = result.steps[result.committed_step_index]
         assert committed.action_type == "migrate"
 
-    def test_alert_on_compliance_without_capacity_exhaustion(self, controller):
-        """Compliance alone (no capacity pressure) should produce alert."""
+    def test_migrate_on_compliance_without_capacity_exhaustion(self, controller):
+        """Compliance alone (no capacity pressure) migrates under the default policy."""
         trajectory = _breach_trajectory(3000.0)
         compliance_c = make_constraint(ctype=ConstraintType.COMPLIANCE, bound=1.0, hard=True)
         capacity_c = make_constraint(ctype=ConstraintType.CAPACITY, bound=10.0, hard=True)
@@ -220,7 +220,23 @@ class TestController:
         result = controller.optimize(trajectory, objective, [compliance_c, capacity_c])
         assert result is not None
         committed = result.steps[result.committed_step_index]
-        assert committed.action_type == "alert"
+        assert committed.action_type == "migrate"
+
+    def test_alert_on_compliance_under_alert_only_policy(self, controller, monkeypatch):
+        """GCL_COMPLIANCE_AUTO_MIGRATE=false restores notify-the-operator for compliance alone."""
+        from gcl.config import get_settings
+
+        monkeypatch.setenv("GCL_COMPLIANCE_AUTO_MIGRATE", "false")
+        get_settings.cache_clear()
+        try:
+            compliance_c = make_constraint(ctype=ConstraintType.COMPLIANCE, bound=1.0, hard=True)
+            capacity_c = make_constraint(ctype=ConstraintType.CAPACITY, bound=10.0, hard=True)
+            objective = _make_objective(hard_ids=[compliance_c.id, capacity_c.id])
+            result = controller.optimize(_breach_trajectory(3000.0), objective, [compliance_c, capacity_c])
+            assert result.steps[result.committed_step_index].action_type == "alert"
+        finally:
+            monkeypatch.delenv("GCL_COMPLIANCE_AUTO_MIGRATE")
+            get_settings.cache_clear()
 
     def test_no_optimality_claim(self):
         import inspect

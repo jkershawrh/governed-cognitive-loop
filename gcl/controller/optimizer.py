@@ -14,8 +14,20 @@ def compute_action_for_step(
     hard_constraints: list[Constraint],
     soft_constraints: list[Constraint],
     weights: dict[str, float],
+    current_replicas: Optional[int] = None,
+    breach_confident: Optional[bool] = None,
 ) -> Optional[dict]:
     """Compute action parameters for a single horizon step.
+
+    When current_replicas is known, a latency breach scales relative to it (the Kubernetes HPA
+    formula, ceil(current * observed / target)) and never below current + 1, so a breach can never
+    request fewer replicas than are running. When it is unknown, the previous absolute behaviour is
+    kept and the falsification check capacity_cut_during_breach is the backstop.
+
+    Load is shed only when capacity is exhausted and the breach is confident. When breach_confident is
+    False (the latency samples do not reject "median at or below the SLO" by a sign test), an alert is
+    raised instead and no requests are dropped. When it is None (not computed), the previous behaviour
+    is kept and the falsification check shed_without_confident_breach is the backstop.
 
     Returns action parameters dict, or None if infeasible.
     """
@@ -38,17 +50,23 @@ def compute_action_for_step(
 
     # Compliance constraints take priority over latency.
     if compliance_bounds:
-        if capacity_bounds and max_replicas is not None and max_replicas <= 1:
-            # Compliance with exhausted capacity requires workload migration.
+        exhausted = bool(capacity_bounds) and max_replicas is not None and max_replicas <= 1
+        if exhausted or get_settings().compliance_auto_migrate:
+            # Remediate the violation: move the workload to the compliant pool. Fleet admission still
+            # authorizes the relocation; GCL only proposes it.
             action_type = "migrate"
             parameters = {
                 "source_pool": "default",
                 "target_pool": "sovereign",
                 "model": "default",
-                "reason": "Compliance constraint with exhausted capacity requires migration",
+                "reason": (
+                    "Compliance constraint with exhausted capacity requires migration"
+                    if exhausted
+                    else "Compliance constraint active: migrate workloads to the compliant pool"
+                ),
             }
         else:
-            # Compliance alone triggers an alert.
+            # Alert-only policy (GCL_COMPLIANCE_AUTO_MIGRATE=false): notify the operator.
             action_type = "alert"
             parameters = {
                 "severity": "critical",
@@ -64,13 +82,34 @@ def compute_action_for_step(
 
     if latency_target is not None and point.value > latency_target:
         overshoot_ratio = point.value / latency_target
-        desired_scale = int(np.ceil(overshoot_ratio))
+        if current_replicas is not None and current_replicas > 0:
+            desired_scale = max(current_replicas + 1, int(np.ceil(current_replicas * overshoot_ratio)))
+        else:
+            desired_scale = int(np.ceil(overshoot_ratio))
         settings = get_settings()
         config_max = settings.max_scale_replicas
         desired_scale = min(desired_scale, config_max)
 
-        if max_replicas is not None and desired_scale > max_replicas:
-            if not _can_satisfy_with_alternatives(point, hard_constraints, max_replicas):
+        if (
+            max_replicas is not None
+            and desired_scale > max_replicas
+            and current_replicas is not None
+            and 0 < current_replicas < max_replicas
+        ):
+            # Add the capacity that is still available before considering shedding load.
+            desired_scale = int(max_replicas)
+        elif max_replicas is not None and desired_scale > max_replicas:
+            if not _can_satisfy_with_alternatives(point, hard_constraints, max_replicas, current_replicas):
+                if breach_confident is False:
+                    # Capacity exhausted but the breach may be measurement noise: do not drop requests.
+                    return {
+                        "action_type": "alert",
+                        "parameters": {
+                            "severity": "warning",
+                            "message": "latency at or above SLO at capacity; breach not confident, load not shed",
+                            "recommended_action": "add capacity or confirm the breach",
+                        },
+                    }
                 # Capacity exhausted: shed load instead of returning None.
                 action_type = "shed_load"
                 parameters = {
@@ -84,6 +123,8 @@ def compute_action_for_step(
 
         action_type = "scale"
         parameters = {"replicas": desired_scale, "pool": "default"}
+        if current_replicas is not None and current_replicas > 0:
+            parameters["current_replicas"] = int(current_replicas)
 
     elif latency_target is not None and point.value > latency_target * 0.8:
         action_type = "pre_warm"
@@ -99,6 +140,7 @@ def _can_satisfy_with_alternatives(
     point: TrajectoryPoint,
     hard_constraints: list[Constraint],
     max_replicas: float,
+    current_replicas: Optional[int] = None,
 ) -> bool:
     if max_replicas <= 0:
         return False
@@ -112,7 +154,9 @@ def _can_satisfy_with_alternatives(
     if latency_target is None:
         return True
 
-    estimated_latency_at_max = point.value / max_replicas
+    # latency is taken to fall in proportion to added replicas: from the current count when known
+    base = current_replicas if current_replicas else 1
+    estimated_latency_at_max = point.value * base / max_replicas
     return estimated_latency_at_max <= latency_target
 
 

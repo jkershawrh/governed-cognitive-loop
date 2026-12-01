@@ -127,6 +127,49 @@ def check_scale_magnitude_reasonable(
     return None
 
 
+def check_no_capacity_cut_during_breach(
+    action_step: ActionStep,
+    evidence: list[Evidence],
+    constraints: list[Constraint],
+) -> Optional[str]:
+    """Reject a scale that requests fewer replicas than are running while a hard latency
+    constraint is active: cutting capacity during a latency breach makes it worse."""
+    if action_step.action_type != "scale":
+        return None
+    requested = action_step.parameters.get("replicas")
+    running = [e.value for e in evidence if e.metric == "replicas"]
+    if requested is None or not running:
+        return None
+    current = max(running)
+    breach = any(c.type == ConstraintType.LATENCY and c.hard for c in constraints)
+    if breach and requested < current:
+        return (
+            f"capacity_cut_during_breach: scale requests {requested} replicas while "
+            f"{int(current)} are running and a hard latency constraint is active"
+        )
+    return None
+
+
+def check_shed_requires_confident_breach(
+    action_step: ActionStep,
+    evidence: list[Evidence],
+    constraints: list[Constraint],
+    alpha: float,
+) -> Optional[str]:
+    """Reject shed_load unless the latency samples confidently exceed the hard latency bound
+    (one-sided sign test at level alpha): shedding drops real requests on what may be noise."""
+    if action_step.action_type != "shed_load":
+        return None
+    from gcl.controller.confidence import confident_latency_breach
+
+    if confident_latency_breach(evidence, constraints, alpha) is False:
+        return (
+            "shed_without_confident_breach: latency samples do not show a confident breach of the "
+            f"hard latency bound at alpha={alpha}"
+        )
+    return None
+
+
 def check_migration_target_available(
     action_step: ActionStep,
     evidence: list[Evidence],

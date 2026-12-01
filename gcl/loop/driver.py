@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import inspect
+
 from typing import Optional
 from uuid import uuid4
 
@@ -7,6 +9,7 @@ from gcl.adapter.proposer_adapter import FleetIntentAdapter
 from gcl.classifier.classifier import ConstraintClassifier
 from gcl.committer.committer import Committer
 from gcl.config import decision_signing_key, get_settings
+from gcl.controller.confidence import confident_latency_breach
 from gcl.controller.controller import Controller
 from gcl.domain.contracts import ActionPlan, ActionStep, Evidence, LoopCycle
 from gcl.domain.enums import Verdict
@@ -19,6 +22,7 @@ from gcl.falsification.gate import FalsificationGate
 from gcl.interpreter.interpreter import ObjectiveInterpreter
 from gcl.loop.accountability import AccountabilityTracker
 from gcl.loop.ledger import LedgerClient
+from gcl.version import build_info
 from gcl.predictor.predictor import HorizonPredictor
 
 
@@ -61,7 +65,19 @@ class LoopDriver:
 
         await self._ledger.write_entry(
             "gcl.cycle_start",
-            {"cycle_correlation_id": correlation_id},
+            {"cycle_correlation_id": correlation_id, **build_info()},
+            correlation_id,
+        )
+        # Record what the decision is based on, so it can be replayed and its outcome measured from the
+        # ledger alone, without trusting GCL's own account of it.
+        await self._ledger.write_entry(
+            "gcl.observe",
+            {
+                "signals": [
+                    {"metric": s.metric, "value": s.value, "source": s.source, "evidence_id": str(s.id)}
+                    for s in signals
+                ]
+            },
             correlation_id,
         )
 
@@ -105,7 +121,20 @@ class LoopDriver:
             correlation_id,
         )
 
-        action_plan = self._controller.optimize(trajectory, objective, constraints)
+        running = [s.value for s in signals if s.metric == "replicas"]
+        current_replicas = int(max(running)) if running else None
+        # Injected controllers with the older optimize signature keep working; the falsification check
+        # capacity_cut_during_breach still guards them.
+        optimize_params = inspect.signature(self._controller.optimize).parameters
+        if "current_replicas" in optimize_params:
+            kwargs: dict = {"current_replicas": current_replicas}
+            if "breach_confident" in optimize_params:
+                kwargs["breach_confident"] = confident_latency_breach(
+                    signals, constraints, settings.shed_confidence_alpha
+                )
+            action_plan = self._controller.optimize(trajectory, objective, constraints, **kwargs)
+        else:
+            action_plan = self._controller.optimize(trajectory, objective, constraints)
         await self._ledger.write_entry(
             "gcl.plan",
             action_plan.model_dump(mode="json")

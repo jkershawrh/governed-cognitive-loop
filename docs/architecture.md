@@ -83,7 +83,7 @@ The controller computes candidates over the full horizon but selects only the fi
 
 GCL can consume multi-cluster observations. Mock cluster state is test input only and is not live ModelPlane evidence. Evidence labels can identify a cluster so a decision package preserves its source scope.
 
-When compliance and capacity exhaustion occur together, the controller can propose a `migrate` candidate. Only an authorized fleet operation can trigger relocation.
+When a hard compliance constraint is active, the controller proposes a `migrate` candidate to the compliant pool (with `GCL_COMPLIANCE_AUTO_MIGRATE=false`, it alerts instead unless capacity is also exhausted). Only an authorized fleet operation can trigger relocation.
 
 ## Ledger Chain
 

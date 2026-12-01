@@ -1,7 +1,7 @@
 """Generic decision event adapter.
 
 Converts decision records from any system into GCL Evidence for falsification.
-Domain-agnostic — does not know what system produced the decision.
+Domain-agnostic, does not know what system produced the decision.
 Uses the decision-record.json schema contract.
 """
 
@@ -42,7 +42,7 @@ def decision_to_evidence(decision: Dict[str, Any], system_id: str = "") -> Evide
 def decision_record_to_evidence(record: Dict[str, Any]) -> List[Evidence]:
     """Convert a full decision record (batch) into a list of Evidence.
 
-    Only converts decisions with drop/suppress/dedupe outcomes — these are
+    Only converts decisions with drop/suppress/dedupe outcomes, these are
     the ones worth auditing. Keep/escalate decisions are not challenged.
     """
     system_id = record.get("system_id", "")

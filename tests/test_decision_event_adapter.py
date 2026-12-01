@@ -93,7 +93,7 @@ class TestDecisionRecordToEvidence:
         assert evidence[0].source == "my-custom-system"
 
     def test_domain_agnostic(self):
-        """Adapter works with any system_id — not cascade-specific."""
+        """Adapter works with any system_id, not cascade-specific."""
         for system in ["cascade-k8s", "deepfield-fleet", "fraud-detector", "custom-pipeline"]:
             record = {
                 "system_id": system,

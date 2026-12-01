@@ -32,7 +32,7 @@ def _force_deterministic():
 
 class TestComplianceScenarioBDD:
     """Given a compliance violation classification, when the loop runs,
-    then the committed action is alert, never scale."""
+    then the committed action is migrate (or alert under the alert-only policy), never scale."""
 
     @pytest.mark.asyncio
     async def test_compliance_produces_alert_not_scale(self, driver, ledger):

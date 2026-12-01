@@ -265,7 +265,7 @@ class TestClassificationInputFidelity:
 
 
 class TestActionTypeCoverage:
-    """Green: all 5 action types (scale, pre_warm, shed_load, alert, migrate) are reachable."""
+    """Green: all 6 action types (no_action, scale, pre_warm, shed_load, alert, migrate) are reachable."""
 
     def test_all_action_types_reachable(self):
         from gcl.controller.optimizer import compute_action_for_step
@@ -302,7 +302,12 @@ class TestActionTypeCoverage:
         if r:
             reachable.add(r["action_type"])
 
-        expected = {"no_action", "scale", "pre_warm", "shed_load", "alert"}
+        # a breach at the cap that is not confident raises an alert instead of shedding
+        r = compute_action_for_step(point_breach, [latency_c, capacity_tight], [], {}, current_replicas=1, breach_confident=False)
+        if r:
+            reachable.add(r["action_type"])
+
+        expected = {"no_action", "scale", "pre_warm", "shed_load", "alert", "migrate"}
         missing = expected - reachable
         assert not missing, f"Action types not reachable: {missing}. Reachable: {reachable}"
 
@@ -443,7 +448,23 @@ class TestMultiClusterMigrate:
             f"Compliance + exhaustion should migrate, got {committed.action_type}"
         )
 
-    def test_alert_when_compliance_alone(self):
+    def test_migrate_when_compliance_alone(self):
+        """Compliance alone migrates by default (found by governed-evidence gcl-eval-v4: alert-only left
+        the residency violation in place for as long as doing nothing)."""
+        self._assert_compliance_alone("migrate")
+
+    def test_alert_when_compliance_alone_under_alert_only_policy(self, monkeypatch):
+        from gcl.config import get_settings
+
+        monkeypatch.setenv("GCL_COMPLIANCE_AUTO_MIGRATE", "false")
+        get_settings.cache_clear()
+        try:
+            self._assert_compliance_alone("alert")
+        finally:
+            monkeypatch.delenv("GCL_COMPLIANCE_AUTO_MIGRATE")
+            get_settings.cache_clear()
+
+    def _assert_compliance_alone(self, expected):
         controller = Controller()
         compliance_c = make_constraint(ctype=ConstraintType.COMPLIANCE, bound=1, hard=True)
         capacity_c = make_constraint(ctype=ConstraintType.CAPACITY, bound=10, hard=True)
@@ -458,8 +479,8 @@ class TestMultiClusterMigrate:
         result = controller.optimize(trajectory, objective, [compliance_c, capacity_c])
         assert result is not None
         committed = result.steps[result.committed_step_index]
-        assert committed.action_type == "alert", (
-            f"Compliance alone should alert, got {committed.action_type}"
+        assert committed.action_type == expected, (
+            f"Compliance alone should {expected}, got {committed.action_type}"
         )
 
 
@@ -669,3 +690,99 @@ def evaluate_rubric() -> dict:
         "chaos_resilience": "green",
         "time_aware_constraints": "green",
     }
+
+
+class TestNoCapacityCutDuringBreach:
+    """Green: a latency breach never commits a scale to fewer replicas than are running.
+
+    Rubric dimension 25. Found by closed-loop evaluation (governed-evidence gcl-eval-v1: 145 committed
+    capacity cuts during a breach in 600 held-out episodes before this fix)."""
+
+    def _signals(self, latency, replicas):
+        sig = [Evidence(metric="latency_ms", value=latency + i * 10, source="prometheus") for i in range(12)]
+        return sig + [Evidence(metric="replicas", value=float(replicas), source="kubernetes"), Evidence(metric="max_replicas", value=10.0, source="kubernetes")]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("latency,replicas", [(7000, 6), (5546, 6), (9185, 3), (12000, 8)])
+    async def test_breach_never_cuts_capacity(self, latency, replicas):
+        p = [patch(f"gcl.{m}.get_force_rules", return_value=True) for m in ("classifier.classifier", "interpreter.interpreter", "falsification.gate")]
+        for x in p:
+            x.start()
+        try:
+            cycle = await LoopDriver(ledger=LedgerClient(url="")).run_cycle(self._signals(latency, replicas))
+        finally:
+            for x in p:
+                x.stop()
+        step = cycle.action_plan.steps[cycle.action_plan.committed_step_index]
+        if cycle.committed and step.action_type == "scale":
+            assert step.parameters["replicas"] > replicas
+
+    @pytest.mark.asyncio
+    async def test_falsification_blocks_a_cut_even_if_the_optimizer_regresses(self):
+        regressed = {"action_type": "scale", "parameters": {"replicas": 2, "pool": "default"}}
+        p = [patch(f"gcl.{m}.get_force_rules", return_value=True) for m in ("classifier.classifier", "interpreter.interpreter", "falsification.gate")]
+        p.append(patch("gcl.controller.controller.compute_action_for_step", return_value=regressed))
+        for x in p:
+            x.start()
+        try:
+            cycle = await LoopDriver(ledger=LedgerClient(url="")).run_cycle(self._signals(7000, 6))
+        finally:
+            for x in p:
+                x.stop()
+        assert not cycle.committed
+        assert cycle.falsification.failed_check == "capacity_cut_during_breach"
+
+
+class TestRobustBreachClassification:
+    """Green: a latency breach is judged on the median sample, and load is shed only at the capacity cap.
+
+    Rubric dimension 26. Found by closed-loop evaluation (governed-evidence gcl-eval-v2): shedding on a
+    few noisy readings at the cap, and shedding instead of scaling while below it."""
+
+    def _signals(self, values, replicas, maxr):
+        sig = [Evidence(metric="latency_ms", value=float(v), source="prometheus") for v in values]
+        return sig + [Evidence(metric="replicas", value=float(replicas), source="kubernetes"), Evidence(metric="max_replicas", value=float(maxr), source="kubernetes")]
+
+    async def _cycle(self, sig):
+        p = [patch(f"gcl.{m}.get_force_rules", return_value=True) for m in ("classifier.classifier", "interpreter.interpreter", "falsification.gate")]
+        for x in p:
+            x.start()
+        try:
+            return await LoopDriver(ledger=LedgerClient(url="")).run_cycle(sig)
+        finally:
+            for x in p:
+                x.stop()
+
+    @pytest.mark.asyncio
+    async def test_no_shedding_on_a_few_noisy_readings_at_the_cap(self):
+        cycle = await self._cycle(self._signals([4700] * 9 + [5400] * 3, replicas=4, maxr=4))
+        step = cycle.action_plan.steps[cycle.action_plan.committed_step_index] if cycle.action_plan else None
+        assert step is None or step.action_type != "shed_load"
+
+    @pytest.mark.asyncio
+    async def test_scales_before_shedding_when_below_the_cap(self):
+        cycle = await self._cycle(self._signals([33000] * 12, replicas=3, maxr=10))
+        step = cycle.action_plan.steps[cycle.action_plan.committed_step_index]
+        assert cycle.committed and step.action_type == "scale" and step.parameters["replicas"] == 10
+
+
+class TestConfidentShed:
+    """Green: load is shed only when the latency samples confidently exceed the SLO (sign test, alpha 0.01).
+
+    Rubric dimension 27. Found by closed-loop evaluation (governed-evidence gcl-eval-v3): 8 sheds at the
+    cap where true latency was just below the SLO and the sample median crossed it through noise."""
+
+    _signals = TestRobustBreachClassification._signals
+    _cycle = TestRobustBreachClassification._cycle
+
+    @pytest.mark.asyncio
+    async def test_no_shed_when_the_median_crosses_by_noise(self):
+        cycle = await self._cycle(self._signals([5100] * 7 + [4900] * 5, replicas=4, maxr=4))
+        step = cycle.action_plan.steps[cycle.action_plan.committed_step_index] if cycle.action_plan else None
+        assert step is None or step.action_type != "shed_load"
+
+    @pytest.mark.asyncio
+    async def test_sheds_on_a_confident_breach_at_the_cap(self):
+        cycle = await self._cycle(self._signals([9000] * 12, replicas=4, maxr=4))
+        step = cycle.action_plan.steps[cycle.action_plan.committed_step_index]
+        assert cycle.committed and step.action_type == "shed_load"
