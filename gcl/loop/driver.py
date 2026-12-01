@@ -9,6 +9,7 @@ from gcl.adapter.proposer_adapter import FleetIntentAdapter
 from gcl.classifier.classifier import ConstraintClassifier
 from gcl.committer.committer import Committer
 from gcl.config import decision_signing_key, get_settings
+from gcl.controller.confidence import confident_latency_breach
 from gcl.controller.controller import Controller
 from gcl.domain.contracts import ActionPlan, ActionStep, Evidence, LoopCycle
 from gcl.domain.enums import Verdict
@@ -111,8 +112,14 @@ class LoopDriver:
         current_replicas = int(max(running)) if running else None
         # Injected controllers with the older optimize signature keep working; the falsification check
         # capacity_cut_during_breach still guards them.
-        if "current_replicas" in inspect.signature(self._controller.optimize).parameters:
-            action_plan = self._controller.optimize(trajectory, objective, constraints, current_replicas=current_replicas)
+        optimize_params = inspect.signature(self._controller.optimize).parameters
+        if "current_replicas" in optimize_params:
+            kwargs: dict = {"current_replicas": current_replicas}
+            if "breach_confident" in optimize_params:
+                kwargs["breach_confident"] = confident_latency_breach(
+                    signals, constraints, settings.shed_confidence_alpha
+                )
+            action_plan = self._controller.optimize(trajectory, objective, constraints, **kwargs)
         else:
             action_plan = self._controller.optimize(trajectory, objective, constraints)
         await self._ledger.write_entry(

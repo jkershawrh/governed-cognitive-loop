@@ -13,8 +13,8 @@ pip install -e ".[dev]"
 ## Test
 
 ```bash
-python3 -m pytest tests/ -q                    # 873 tests
-python3 -m pytest tests/test_rubrics.py -v     # 26/26 EDD rubric
+python3 -m pytest tests/ -q                    # 883 tests
+python3 -m pytest tests/test_rubrics.py -v     # 27/27 EDD rubric
 ```
 
 ## Verify (full suite)

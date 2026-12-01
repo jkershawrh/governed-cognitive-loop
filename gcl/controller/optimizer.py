@@ -15,6 +15,7 @@ def compute_action_for_step(
     soft_constraints: list[Constraint],
     weights: dict[str, float],
     current_replicas: Optional[int] = None,
+    breach_confident: Optional[bool] = None,
 ) -> Optional[dict]:
     """Compute action parameters for a single horizon step.
 
@@ -22,6 +23,11 @@ def compute_action_for_step(
     formula, ceil(current * observed / target)) and never below current + 1, so a breach can never
     request fewer replicas than are running. When it is unknown, the previous absolute behaviour is
     kept and the falsification check capacity_cut_during_breach is the backstop.
+
+    Load is shed only when capacity is exhausted and the breach is confident. When breach_confident is
+    False (the latency samples do not reject "median at or below the SLO" by a sign test), an alert is
+    raised instead and no requests are dropped. When it is None (not computed), the previous behaviour
+    is kept and the falsification check shed_without_confident_breach is the backstop.
 
     Returns action parameters dict, or None if infeasible.
     """
@@ -88,6 +94,16 @@ def compute_action_for_step(
             desired_scale = int(max_replicas)
         elif max_replicas is not None and desired_scale > max_replicas:
             if not _can_satisfy_with_alternatives(point, hard_constraints, max_replicas, current_replicas):
+                if breach_confident is False:
+                    # Capacity exhausted but the breach may be measurement noise: do not drop requests.
+                    return {
+                        "action_type": "alert",
+                        "parameters": {
+                            "severity": "warning",
+                            "message": "latency at or above SLO at capacity; breach not confident, load not shed",
+                            "recommended_action": "add capacity or confirm the breach",
+                        },
+                    }
                 # Capacity exhausted: shed load instead of returning None.
                 action_type = "shed_load"
                 parameters = {

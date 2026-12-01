@@ -743,3 +743,25 @@ class TestRobustBreachClassification:
         cycle = await self._cycle(self._signals([33000] * 12, replicas=3, maxr=10))
         step = cycle.action_plan.steps[cycle.action_plan.committed_step_index]
         assert cycle.committed and step.action_type == "scale" and step.parameters["replicas"] == 10
+
+
+class TestConfidentShed:
+    """Green: load is shed only when the latency samples confidently exceed the SLO (sign test, alpha 0.01).
+
+    Rubric dimension 27. Found by closed-loop evaluation (governed-evidence gcl-eval-v3): 8 sheds at the
+    cap where true latency was just below the SLO and the sample median crossed it through noise."""
+
+    _signals = TestRobustBreachClassification._signals
+    _cycle = TestRobustBreachClassification._cycle
+
+    @pytest.mark.asyncio
+    async def test_no_shed_when_the_median_crosses_by_noise(self):
+        cycle = await self._cycle(self._signals([5100] * 7 + [4900] * 5, replicas=4, maxr=4))
+        step = cycle.action_plan.steps[cycle.action_plan.committed_step_index] if cycle.action_plan else None
+        assert step is None or step.action_type != "shed_load"
+
+    @pytest.mark.asyncio
+    async def test_sheds_on_a_confident_breach_at_the_cap(self):
+        cycle = await self._cycle(self._signals([9000] * 12, replicas=4, maxr=4))
+        step = cycle.action_plan.steps[cycle.action_plan.committed_step_index]
+        assert cycle.committed and step.action_type == "shed_load"

@@ -150,6 +150,26 @@ def check_no_capacity_cut_during_breach(
     return None
 
 
+def check_shed_requires_confident_breach(
+    action_step: ActionStep,
+    evidence: list[Evidence],
+    constraints: list[Constraint],
+    alpha: float,
+) -> Optional[str]:
+    """Reject shed_load unless the latency samples confidently exceed the hard latency bound
+    (one-sided sign test at level alpha): shedding drops real requests on what may be noise."""
+    if action_step.action_type != "shed_load":
+        return None
+    from gcl.controller.confidence import confident_latency_breach
+
+    if confident_latency_breach(evidence, constraints, alpha) is False:
+        return (
+            "shed_without_confident_breach: latency samples do not show a confident breach of the "
+            f"hard latency bound at alpha={alpha}"
+        )
+    return None
+
+
 def check_migration_target_available(
     action_step: ActionStep,
     evidence: list[Evidence],

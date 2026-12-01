@@ -25,6 +25,7 @@ class Controller:
         objective: ObjectiveSpec,
         constraints: list[Constraint],
         current_replicas: Optional[int] = None,
+        breach_confident: Optional[bool] = None,
     ) -> Optional[ActionPlan]:
         hard = [c for c in constraints if c.hard]
         soft = [c for c in constraints if not c.hard]
@@ -33,7 +34,9 @@ class Controller:
 
         steps: list[ActionStep] = []
         for i, point in enumerate(trajectory.points):
-            result = compute_action_for_step(point, hard, soft, weights, current_replicas=current_replicas)
+            result = compute_action_for_step(
+                point, hard, soft, weights, current_replicas=current_replicas, breach_confident=breach_confident
+            )
             if result is None and i == 0:
                 return None
 
