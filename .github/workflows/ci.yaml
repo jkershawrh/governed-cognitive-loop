@@ -15,7 +15,8 @@ permissions:
 jobs:
   backend:
     name: Python ${{ matrix.python-version }}
-    runs-on: ubuntu-latest
+    # ubuntu-latest (26.04) has no Python 3.9 for setup-python; requires-python is >=3.9, so keep testing it
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
