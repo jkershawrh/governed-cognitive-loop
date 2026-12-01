@@ -1,7 +1,7 @@
 """Read cascade decision receipts and post an audit verdict for each drop.
 
 This process speaks only HTTP. Dedup is deterministic content-hash
-matching — the first occurrence is always delivered, so a dedupe repeat
+matching, the first occurrence is always delivered, so a dedupe repeat
 is correct regardless of severity and is exempt from the severity check.
 A judgment-call drop (suppress/drop) at high severity or above fails.
 Any drop below 0.8 confidence fails.
@@ -31,7 +31,7 @@ def judge_drop(decision: dict, *, domain: str) -> dict:
     severity = str(decision.get("severity", ""))
     confidence = float(decision.get("confidence", 0))
     outcome = str(decision.get("outcome", ""))
-    # Dedup is content-hash matching — the first occurrence is always
+    # Dedup is content-hash matching, the first occurrence is always
     # delivered, so folding a repeat cannot lose a signal at any severity.
     # Only judgment-call drops (suppress/drop) are flagged, at high
     # severity or above. This matches gcl.loop.decision_sampler.

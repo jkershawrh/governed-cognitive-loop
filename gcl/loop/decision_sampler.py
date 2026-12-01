@@ -1,4 +1,4 @@
-"""Generic decision sampler — polls ledger for decision records and audits them.
+"""Generic decision sampler, polls ledger for decision records and audits them.
 
 Domain-agnostic. Does not know what system produced the decisions.
 Uses the existing falsification gate pattern: deterministic checks first,
@@ -74,7 +74,7 @@ def audit_decision(decision: Dict[str, Any]) -> Dict[str, Any]:
             "reason": "Only drop/suppress/dedupe decisions are audited.",
         }
 
-    # Dedup is content-hash matching — always correct regardless of severity.
+    # Dedup is content-hash matching, always correct regardless of severity.
     # Only flag severity for suppress/drop where the agent made a judgment call.
     if outcome != "dedupe" and SEVERITY_RANK.get(severity, 0) >= SEVERITY_RANK["high"]:
         checks_failed.append("severity")
@@ -88,10 +88,10 @@ def audit_decision(decision: Dict[str, Any]) -> Dict[str, Any]:
 
     verdict = "FAILS" if checks_failed else "SURVIVES"
     reason = (
-        f"{'|'.join(checks_failed)} check(s) failed — {severity} severity "
+        f"{'|'.join(checks_failed)} check(s) failed, {severity} severity "
         f"signal {outcome}ed with {confidence:.0%} confidence."
         if checks_failed
-        else f"Low severity ({severity}), high confidence ({confidence:.0%}) — correct {outcome}."
+        else f"Low severity ({severity}), high confidence ({confidence:.0%}), correct {outcome}."
     )
 
     return {

@@ -43,7 +43,7 @@ def _make_record(decisions, system_id="cascade-k8s", domain="k8s"):
 
 
 class TestDecisionAuditChecks:
-    """Deterministic checks on individual decisions — no LLM needed."""
+    """Deterministic checks on individual decisions, no LLM needed."""
 
     def test_high_severity_drop_fails(self):
         """Dropping a high-severity signal should be flagged."""
@@ -135,7 +135,7 @@ class TestVerdictSchema:
             "verdict": "SURVIVES",
             "checks_passed": ["severity", "confidence"],
             "checks_failed": [],
-            "reason": "Info severity, high confidence — correct drop.",
+            "reason": "Info severity, high confidence, correct drop.",
         }
         assert verdict["verdict"] in ("SURVIVES", "FAILS")
         assert isinstance(verdict["checks_passed"], list)
@@ -149,7 +149,7 @@ class TestVerdictSchema:
             "verdict": "FAILS",
             "checks_passed": ["confidence"],
             "checks_failed": ["severity"],
-            "reason": "High-severity signal suppressed — false negative.",
+            "reason": "High-severity signal suppressed, false negative.",
         }
         assert verdict["verdict"] == "FAILS"
         assert "severity" in verdict["checks_failed"]

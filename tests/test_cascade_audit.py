@@ -3,9 +3,9 @@
 Live finding on infra01 (2026-10-23): the verified_repeat_update profile
 made medium the designed dedup band (identity admission requires medium),
 so a severity check that fails medium dedupes produced 100% FAILS verdicts
-on every dedupe decision — pure policy noise that drowned real signals.
+on every dedupe decision, pure policy noise that drowned real signals.
 The corrected policy (matching gcl.loop.decision_sampler.audit_decision):
-dedupe is deterministic content-hash matching — the first occurrence is
+dedupe is deterministic content-hash matching, the first occurrence is
 always delivered, so folding repeats is correct regardless of severity.
 Only judgment-call drops (suppress/drop) are flagged, at high severity or
 above. Confidence below 0.8 fails for every outcome.
@@ -136,7 +136,7 @@ def test_audit_windows_decision_query(monkeypatch):
     after = int(time.time() * 1000)
     assert "from_ts=" in url, "audit must window its decision query"
     assert "page_size=10000" in url, (
-        "audit must request its full intended page size — the gateway "
+        "audit must request its full intended page size, the gateway "
         "will honor page_size once fixed, and a 100-entry sample would "
         "silently starve the audit"
     )
