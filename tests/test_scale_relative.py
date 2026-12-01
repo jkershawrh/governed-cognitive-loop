@@ -32,10 +32,13 @@ def test_breach_scales_relative_to_current_and_never_down(latency, current, expe
 
 
 def test_capped_by_max_replicas_using_current_based_estimate():
-    action, params = scale(9000, 8, (LAT, CAP10))  # needs ceil(8 * 1.8) = 15 > 10; at 10: 9000 * 8 / 10 = 7200 > 5000
-    assert action == "shed_load"
+    # v3: below the cap, add the remaining capacity first (v2 shed here; see test_v3_robust_breach.py)
+    action, params = scale(9000, 8, (LAT, CAP10))  # needs ceil(8 * 1.8) = 15 > 10, 2 replicas of room left
+    assert action == "scale" and params["replicas"] == 10
     action, params = scale(6000, 8, (LAT, CAP10))  # needs 10 (ceil 9.6); fits exactly
     assert action == "scale" and params["replicas"] == 10
+    action, params = scale(9000, 10, (LAT, CAP10))  # already at the cap: 9000 * 10 / 10 > 5000, shed
+    assert action == "shed_load"
 
 
 def test_unknown_current_keeps_previous_behaviour():

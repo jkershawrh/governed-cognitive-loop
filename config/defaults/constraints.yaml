@@ -6,6 +6,7 @@ rules:
     constraint_type: latency
     hard: true
     confidence: 0.9
+    aggregate: median  # judge the breach on the median sample, not on any single noisy reading
 
   - name: capacity_ceiling
     metric: replicas

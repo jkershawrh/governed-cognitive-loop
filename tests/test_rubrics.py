@@ -710,3 +710,36 @@ class TestNoCapacityCutDuringBreach:
                 x.stop()
         assert not cycle.committed
         assert cycle.falsification.failed_check == "capacity_cut_during_breach"
+
+
+class TestRobustBreachClassification:
+    """Green: a latency breach is judged on the median sample, and load is shed only at the capacity cap.
+
+    Rubric dimension 26. Found by closed-loop evaluation (governed-evidence gcl-eval-v2): shedding on a
+    few noisy readings at the cap, and shedding instead of scaling while below it."""
+
+    def _signals(self, values, replicas, maxr):
+        sig = [Evidence(metric="latency_ms", value=float(v), source="prometheus") for v in values]
+        return sig + [Evidence(metric="replicas", value=float(replicas), source="kubernetes"), Evidence(metric="max_replicas", value=float(maxr), source="kubernetes")]
+
+    async def _cycle(self, sig):
+        p = [patch(f"gcl.{m}.get_force_rules", return_value=True) for m in ("classifier.classifier", "interpreter.interpreter", "falsification.gate")]
+        for x in p:
+            x.start()
+        try:
+            return await LoopDriver(ledger=LedgerClient(url="")).run_cycle(sig)
+        finally:
+            for x in p:
+                x.stop()
+
+    @pytest.mark.asyncio
+    async def test_no_shedding_on_a_few_noisy_readings_at_the_cap(self):
+        cycle = await self._cycle(self._signals([4700] * 9 + [5400] * 3, replicas=4, maxr=4))
+        step = cycle.action_plan.steps[cycle.action_plan.committed_step_index] if cycle.action_plan else None
+        assert step is None or step.action_type != "shed_load"
+
+    @pytest.mark.asyncio
+    async def test_scales_before_shedding_when_below_the_cap(self):
+        cycle = await self._cycle(self._signals([33000] * 12, replicas=3, maxr=10))
+        step = cycle.action_plan.steps[cycle.action_plan.committed_step_index]
+        assert cycle.committed and step.action_type == "scale" and step.parameters["replicas"] == 10

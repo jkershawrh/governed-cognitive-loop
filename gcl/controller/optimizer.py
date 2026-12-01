@@ -78,7 +78,15 @@ def compute_action_for_step(
         config_max = settings.max_scale_replicas
         desired_scale = min(desired_scale, config_max)
 
-        if max_replicas is not None and desired_scale > max_replicas:
+        if (
+            max_replicas is not None
+            and desired_scale > max_replicas
+            and current_replicas is not None
+            and 0 < current_replicas < max_replicas
+        ):
+            # Add the capacity that is still available before considering shedding load.
+            desired_scale = int(max_replicas)
+        elif max_replicas is not None and desired_scale > max_replicas:
             if not _can_satisfy_with_alternatives(point, hard_constraints, max_replicas, current_replicas):
                 # Capacity exhausted: shed load instead of returning None.
                 action_type = "shed_load"
