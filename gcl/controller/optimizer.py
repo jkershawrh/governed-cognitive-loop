@@ -50,17 +50,23 @@ def compute_action_for_step(
 
     # Compliance constraints take priority over latency.
     if compliance_bounds:
-        if capacity_bounds and max_replicas is not None and max_replicas <= 1:
-            # Compliance with exhausted capacity requires workload migration.
+        exhausted = bool(capacity_bounds) and max_replicas is not None and max_replicas <= 1
+        if exhausted or get_settings().compliance_auto_migrate:
+            # Remediate the violation: move the workload to the compliant pool. Fleet admission still
+            # authorizes the relocation; GCL only proposes it.
             action_type = "migrate"
             parameters = {
                 "source_pool": "default",
                 "target_pool": "sovereign",
                 "model": "default",
-                "reason": "Compliance constraint with exhausted capacity requires migration",
+                "reason": (
+                    "Compliance constraint with exhausted capacity requires migration"
+                    if exhausted
+                    else "Compliance constraint active: migrate workloads to the compliant pool"
+                ),
             }
         else:
-            # Compliance alone triggers an alert.
+            # Alert-only policy (GCL_COMPLIANCE_AUTO_MIGRATE=false): notify the operator.
             action_type = "alert"
             parameters = {
                 "severity": "critical",

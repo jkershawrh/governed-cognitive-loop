@@ -265,7 +265,7 @@ class TestClassificationInputFidelity:
 
 
 class TestActionTypeCoverage:
-    """Green: all 5 action types (scale, pre_warm, shed_load, alert, migrate) are reachable."""
+    """Green: all 6 action types (no_action, scale, pre_warm, shed_load, alert, migrate) are reachable."""
 
     def test_all_action_types_reachable(self):
         from gcl.controller.optimizer import compute_action_for_step
@@ -302,7 +302,12 @@ class TestActionTypeCoverage:
         if r:
             reachable.add(r["action_type"])
 
-        expected = {"no_action", "scale", "pre_warm", "shed_load", "alert"}
+        # a breach at the cap that is not confident raises an alert instead of shedding
+        r = compute_action_for_step(point_breach, [latency_c, capacity_tight], [], {}, current_replicas=1, breach_confident=False)
+        if r:
+            reachable.add(r["action_type"])
+
+        expected = {"no_action", "scale", "pre_warm", "shed_load", "alert", "migrate"}
         missing = expected - reachable
         assert not missing, f"Action types not reachable: {missing}. Reachable: {reachable}"
 
@@ -443,7 +448,23 @@ class TestMultiClusterMigrate:
             f"Compliance + exhaustion should migrate, got {committed.action_type}"
         )
 
-    def test_alert_when_compliance_alone(self):
+    def test_migrate_when_compliance_alone(self):
+        """Compliance alone migrates by default (found by governed-evidence gcl-eval-v4: alert-only left
+        the residency violation in place for as long as doing nothing)."""
+        self._assert_compliance_alone("migrate")
+
+    def test_alert_when_compliance_alone_under_alert_only_policy(self, monkeypatch):
+        from gcl.config import get_settings
+
+        monkeypatch.setenv("GCL_COMPLIANCE_AUTO_MIGRATE", "false")
+        get_settings.cache_clear()
+        try:
+            self._assert_compliance_alone("alert")
+        finally:
+            monkeypatch.delenv("GCL_COMPLIANCE_AUTO_MIGRATE")
+            get_settings.cache_clear()
+
+    def _assert_compliance_alone(self, expected):
         controller = Controller()
         compliance_c = make_constraint(ctype=ConstraintType.COMPLIANCE, bound=1, hard=True)
         capacity_c = make_constraint(ctype=ConstraintType.CAPACITY, bound=10, hard=True)
@@ -458,8 +479,8 @@ class TestMultiClusterMigrate:
         result = controller.optimize(trajectory, objective, [compliance_c, capacity_c])
         assert result is not None
         committed = result.steps[result.committed_step_index]
-        assert committed.action_type == "alert", (
-            f"Compliance alone should alert, got {committed.action_type}"
+        assert committed.action_type == expected, (
+            f"Compliance alone should {expected}, got {committed.action_type}"
         )
 
 

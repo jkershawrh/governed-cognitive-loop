@@ -13,7 +13,7 @@ pip install -e ".[dev]"
 ## Test
 
 ```bash
-python3 -m pytest tests/ -q                    # 883 tests
+python3 -m pytest tests/ -q                    # 885 tests
 python3 -m pytest tests/test_rubrics.py -v     # 27/27 EDD rubric
 ```
 
@@ -80,6 +80,8 @@ oc apply -f deploy/deployment.yaml
 | GCL_LEDGER_SKIP | (unset) | Skip ledger reachability in preflight |
 | GCL_MAX_SCALE_REPLICAS | 20 | Upper bound on any single scale action |
 | GCL_SPIKE_DETECTION_THRESHOLD | 2.0 | Peak-to-baseline ratio for spike detection |
+| GCL_SHED_CONFIDENCE_ALPHA | 0.01 | Sign-test level a latency breach must reach before load is shed |
+| GCL_COMPLIANCE_AUTO_MIGRATE | true | Migrate on a hard compliance constraint; false alerts only (unless capacity is exhausted) |
 
 ## Conventions
 

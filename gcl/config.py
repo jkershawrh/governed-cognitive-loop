@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     max_scale_replicas: int = Field(default=20, gt=0)
     spike_detection_threshold: float = Field(default=2.0, gt=1.0)
     shed_confidence_alpha: float = Field(default=0.01, gt=0.0, lt=0.5)
+    compliance_auto_migrate: bool = True
     decision_cooldown_seconds: int = Field(default=60, ge=0)
     max_pending_outcomes: int = Field(default=10, ge=1)
 
