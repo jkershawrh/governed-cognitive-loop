@@ -77,6 +77,7 @@ oc apply -f deploy/deployment.yaml
 | GCL_AGENT_PROMOTION_URL | (empty) | Optional non-authoritative compatibility metadata source |
 | GCL_DECISION_SIGNING_KEY | (empty) | At least 32 bytes of external signing key material |
 | GCL_ALLOW_LEGACY_FLEET_HMAC_DEVELOPMENT_COMPAT | false | Explicit non-production legacy fleet v1 switch |
+| GCL_CONTROL_BEARER_TOKEN | (empty) | Credential required in production by control endpoints (reset, scenario seed/step, classify-prompt); production fails closed when unset |
 | GCL_LEDGER_SKIP | (unset) | Skip ledger reachability in preflight |
 | GCL_MAX_SCALE_REPLICAS | 20 | Upper bound on any single scale action |
 | GCL_SPIKE_DETECTION_THRESHOLD | 2.0 | Peak-to-baseline ratio for spike detection |

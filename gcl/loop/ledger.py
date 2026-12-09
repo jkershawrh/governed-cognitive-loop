@@ -26,6 +26,10 @@ class LedgerClient:
             return {}
         return {"Authorization": f"Bearer {self._token}"}
 
+    async def reset(self) -> None:
+        """Clear process-local entries. Remote ledger entries stay immutable."""
+        self._memory.clear()
+
     async def write_entry(
         self, entry_type: str, content: dict, correlation_id: str
     ) -> str:

@@ -60,6 +60,31 @@ def _require_non_production_compatibility(endpoint: str) -> None:
         )
 
 
+def _require_control_authorization(endpoint: str, request: Request) -> None:
+    """Author live-control endpoints (reset, scenario, prompt classification).
+
+    The ecosystem stress harness drives these endpoints against deployed
+    instances, so they cannot be blanket-disabled in production. They fail
+    closed unless a control bearer token is configured, and then only accept
+    the exact credential. Development modes stay open.
+    """
+    settings = get_settings()
+    if settings.runtime_mode != "production":
+        return
+    expected = settings.control_bearer_token
+    if not expected:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"{endpoint} is a control endpoint; production requires a "
+                "configured GCL_CONTROL_BEARER_TOKEN"
+            ),
+        )
+    presented = request.headers.get("Authorization", "")
+    if not hmac.compare_digest(presented, f"Bearer {expected}"):
+        raise HTTPException(status_code=401, detail="invalid control credential")
+
+
 @router.post("/cycle", response_model=CycleResponse)
 async def run_cycle(request: CycleRequest) -> CycleResponse:
     _require_non_production_compatibility("/api/v1/cycle")
@@ -163,10 +188,11 @@ async def get_decision_package_cloud_event_schema() -> dict:
 
 
 @router.post("/reset")
-async def reset() -> dict:
+async def reset(request: Request) -> dict:
+    _require_control_authorization("/api/v1/reset", request)
     global _ledger, _driver, _cycles
     _cycles.clear()
-    _ledger._memory.clear()
+    await _ledger.reset()
     clear_scenario()
     return {"status": "reset"}
 
@@ -177,13 +203,17 @@ class ScenarioSeedRequest(BaseModel):
 
 
 @router.post("/scenario/seed")
-async def seed_scenario_endpoint(request: ScenarioSeedRequest) -> dict:
-    engine = seed_scenario(request.scenario, request.seed)
+async def seed_scenario_endpoint(
+    request: Request, seed_request: ScenarioSeedRequest
+) -> dict:
+    _require_control_authorization("/api/v1/scenario/seed", request)
+    engine = seed_scenario(seed_request.scenario, seed_request.seed)
     return engine.metadata()
 
 
 @router.get("/scenario/step/{step_index}")
-async def get_scenario_step(step_index: int) -> dict:
+async def get_scenario_step(step_index: int, request: Request) -> dict:
+    _require_control_authorization("/api/v1/scenario/step", request)
     engine = get_active_scenario()
     if engine is None:
         raise HTTPException(
@@ -258,11 +288,12 @@ async def modelplane_status() -> dict:
 
 
 @router.post("/classify-prompt")
-async def classify_prompt(request: dict) -> dict:
+async def classify_prompt(payload: dict, request: Request) -> dict:
+    _require_control_authorization("/api/v1/classify-prompt", request)
     from gcl.classifier.prompt_classifier import PromptClassifier
 
     classifier = PromptClassifier()
-    prompt = request.get("prompt", "")
+    prompt = payload.get("prompt", "")
     result = classifier.classify(prompt)
     return result.model_dump()
 

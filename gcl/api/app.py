@@ -101,9 +101,15 @@ def create_app() -> FastAPI:
 
         @app.get("/{path:path}")
         async def spa_fallback(path: str) -> FileResponse:
-            file = _FRONTEND_DIR / path
-            if file.is_file():
-                return FileResponse(file)
-            return FileResponse(_FRONTEND_DIR / "index.html")
+            index = _FRONTEND_DIR / "index.html"
+            try:
+                file = (_FRONTEND_DIR / path).resolve()
+                if file.is_relative_to(_FRONTEND_DIR.resolve()) and file.is_file():
+                    return FileResponse(file)
+            except (OSError, ValueError):
+                pass
+            # Anything else serves the SPA shell; the file table only exposes
+            # content inside the built frontend directory.
+            return FileResponse(index)
 
     return app

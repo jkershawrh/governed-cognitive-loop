@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     fleet_bearer_token: str = ""
     deepfield_event_source: str = "urn:srex:deepfield-fleet"
     deepfield_event_bearer_token: str = ""
+    control_bearer_token: str = ""
     # Deprecated names retained for one compatibility release.
     proposer_url: str = ""
     proposer_path: str = "/api/v2/intents"

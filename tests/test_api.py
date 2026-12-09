@@ -139,6 +139,96 @@ class TestReset:
         assert response.json() == {"status": "reset"}
 
 
+class TestSpaFallback:
+    @pytest.mark.asyncio
+    async def test_spa_fallback_serves_only_files_inside_the_frontend_dist(
+        self, monkeypatch, tmp_path
+    ):
+        import gcl.api.app as app_module
+
+        dist = tmp_path / "dist"
+        assets = dist / "assets"
+        assets.mkdir(parents=True)
+        (dist / "index.html").write_text("<html>spa-shell</html>")
+        (assets / "app.js").write_text("// app")
+        (tmp_path / "secret.txt").write_text("container-secret")
+
+        monkeypatch.setattr(app_module, "_FRONTEND_DIR", dist)
+        transport = ASGITransport(app=create_app())
+        async with AsyncClient(transport=transport, base_url="http://test") as c:
+            index = await c.get("/some/route")
+            assert index.status_code == 200
+            assert "spa-shell" in index.text
+
+            asset = await c.get("/assets/app.js")
+            assert asset.status_code == 200
+            assert asset.text == "// app"
+
+            # Encoded dot-segments must not escape the frontend directory;
+            # anything unresolvable serves the SPA shell instead.
+            traversal = await c.get("/..%2fsecret.txt")
+            assert traversal.status_code == 200
+            assert "container-secret" not in traversal.text
+            assert "spa-shell" in traversal.text
+
+            traversal_nesting = await c.get("/..%2f..%2f..%2fsecret.txt")
+            assert traversal_nesting.status_code == 200
+            assert "container-secret" not in traversal_nesting.text
+
+
+class TestProductionControlPlane:
+    @pytest.mark.asyncio
+    async def test_control_endpoints_fail_closed_in_production(self, client, monkeypatch):
+        from gcl.config import get_settings
+
+        monkeypatch.setenv("GCL_RUNTIME_MODE", "production")
+        get_settings.cache_clear()
+
+        responses = [
+            await client.post("/api/v1/reset"),
+            await client.post(
+                "/api/v1/scenario/seed",
+                json={"scenario": "compliance_breach", "seed": 7},
+            ),
+            await client.get("/api/v1/scenario/step/0"),
+            await client.post(
+                "/api/v1/classify-prompt", json={"prompt": "latency is high"}
+            ),
+        ]
+        for response in responses:
+            assert response.status_code == 403
+            assert "GCL_CONTROL_BEARER_TOKEN" in response.json()["detail"]
+
+    @pytest.mark.asyncio
+    async def test_configured_control_token_admits_only_the_exact_credential(
+        self, client, monkeypatch
+    ):
+        from gcl.config import get_settings
+
+        monkeypatch.setenv("GCL_RUNTIME_MODE", "production")
+        monkeypatch.setenv("GCL_CONTROL_BEARER_TOKEN", "harness-secret")
+        get_settings.cache_clear()
+
+        assert (await client.post("/api/v1/reset")).status_code == 401
+        wrong = await client.post(
+            "/api/v1/reset", headers={"Authorization": "Bearer nope"}
+        )
+        assert wrong.status_code == 401
+
+        authorized = await client.post(
+            "/api/v1/reset", headers={"Authorization": "Bearer harness-secret"}
+        )
+        assert authorized.status_code == 200
+        assert authorized.json() == {"status": "reset"}
+
+        seeded = await client.post(
+            "/api/v1/scenario/seed",
+            json={"scenario": "compliance_breach", "seed": 7},
+            headers={"Authorization": "Bearer harness-secret"},
+        )
+        assert seeded.status_code == 200
+
+
 class TestScenarioEndpoints:
     @pytest.mark.asyncio
     async def test_seed_scenario(self, client):
