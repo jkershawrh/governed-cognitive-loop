@@ -80,6 +80,12 @@ spec:
               value: "http://deepfield-fleet.fleet-llm-d.svc:8000"
             - name: GUARDIAN_URL
               value: "http://localhost:8081"
+            # Honesty boundary is a hard gate: block LLM responses the
+            # sidecar cannot vouch for (unreachable, error, non-200) and
+            # fall back to the deterministic path. Unset this to restore the
+            # historical fail-open behavior.
+            - name: GUARDIAN_FAIL_CLOSED
+              value: "1"
           readinessProbe:
             httpGet:
               path: /healthz
