@@ -20,6 +20,15 @@ deepfield-fleet -> GCL -> fleet-llm-d
 | [`are-immutable-ledger`](https://github.com/jkershawrh/are-immutable-ledger) | Immutable evidence receipts and proof verification | Authorization, admission, actuation |
 | agent-promotion (optional) | Non-authoritative proposer-ceiling provenance | Fleet admission or execution authorization |
 
+The `fleet-llm-d` row names the actuation-authority role in this architecture;
+it is a boundary contract, not a dependency on one implementation. Both of the
+author's own reference implementations of that role (`jkershawrh/fleet-llm-d`
+and `jkershawrh/llm-d-fleet`) are archived. Any system that admits signed
+DecisionPackage CloudEvents at `/api/v2/intents`, authorizes operations, and
+owns actuation can fill the role; the upstream
+[llm-d fleet controller](https://github.com/llm-d/fleet-llm-d) is the live
+project that boundary was designed against.
+
 ## Decision cycle
 
 Every governed cycle follows this chain:

@@ -1,6 +1,6 @@
 # governed-cognitive-loop
 
-The governed autonomy layer for AI inference fleet management. Sits between deepfield-fleet (prediction) and fleet-llm-d (actuation).
+The governed autonomy layer for AI inference fleet management. Sits between deepfield-fleet (prediction) and a fleet actuation authority (the fleet-llm-d role; the author's own reference repos are archived, the boundary is a contract, and the upstream https://github.com/llm-d/fleet-llm-d is the live implementation).
 
 ## Build and run
 
