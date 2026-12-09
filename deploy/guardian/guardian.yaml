@@ -1,18 +1,57 @@
+# Guardian Agent configuration for the GCL honesty-boundary sidecar.
+#
+# Schema note: Guardian 0.2.1+ fails fast on configs that do not match the
+# schema, so the required top-level keys (policies, cache, rate_limiting)
+# and the full mcp section are spelled out below. Verify against
+# docs in the Guardian repo after upgrading.
 port: 8081
 log_path: /var/lib/guardian/log.jsonl
+
+# No natural-language policy prompts: the honesty boundary is entirely the
+# honesty-boundary.rego policy below (LLM reasoner stays out of the loop).
+policies: []
 
 policy_paths:
   - /app/policies/honesty-boundary.rego
 
+# Guardian 0.3.0+ authenticates by default. This sidecar is reachable only
+# on this pod's loopback network (no Service exposes :8081), and gcl-app
+# sends an X-API-Key header when GUARDIAN_API_KEY is configured, so this
+# deployment explicitly opts out. To move to authenticated mode: set an
+# api_key below (or a jwt_secret), remove the enabled: false opt-out, and
+# give gcl-app the same credential via the GUARDIAN_API_KEY env.
+auth:
+  enabled: false
+  jwt_secret: null
+  api_keys: {}
+
+cache:
+  enabled: true
+  ttl_seconds: 300
+  max_size: 1000
+
+rate_limiting:
+  enabled: false
+  default_capacity: 100
+  default_refill_rate: 10.0
+
 mcp:
   enabled: true
+  monitor_tool_calls: true
+  monitor_resources: true
+  monitor_prompts: true
+  validate_tool_calls: true
+  validate_resources: true
   block_unauthorized_tools: true
-  blocked_tool_patterns:
-    - "^.*execute_action.*$"
-    - "^.*set_replicas.*$"
-    - "^.*scale_deployment.*$"
+  block_unauthorized_resources: true
   allowed_tool_patterns:
     - "^.*interpret.*$"
     - "^.*classify.*$"
     - "^.*predict.*$"
     - "^.*query.*$"
+  blocked_tool_patterns:
+    - "^.*execute_action.*$"
+    - "^.*set_replicas.*$"
+    - "^.*scale_deployment.*$"
+  allowed_resource_patterns: []
+  blocked_resource_patterns: []

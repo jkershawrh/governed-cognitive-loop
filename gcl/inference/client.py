@@ -111,11 +111,22 @@ async def _validate_with_guardian(result: InferenceResult) -> Optional[Inference
     except (json.JSONDecodeError, ValueError):
         parsed = {"raw_text": result.text}
 
+    # Guardian 0.3.0+ authenticates by default; send the configured
+    # credential when one is provided (older guardians ignore the header).
+    headers = {}
+    api_key = os.environ.get("GUARDIAN_API_KEY", "")
+    if api_key:
+        headers["X-API-Key"] = api_key
+
     try:
         async with httpx.AsyncClient(timeout=5) as client:
-            resp = await client.post(f"{guardian_url}/validate", json={
-                "action": {"type": "llm_response", "response": parsed},
-            })
+            resp = await client.post(
+                f"{guardian_url}/validate",
+                json={
+                    "action": {"type": "llm_response", "response": parsed},
+                },
+                headers=headers,
+            )
             if resp.status_code == 200:
                 verdict = resp.json()
                 if not verdict.get("allowed", True):

@@ -108,6 +108,62 @@ class TestGuardianValidation:
         assert validated is not None
 
     @pytest.mark.asyncio
+    async def test_guardian_api_key_header_is_sent_when_configured(self):
+        """When GUARDIAN_API_KEY is set, requests carry X-API-Key (Guardian
+        0.3.0+ authenticates by default)."""
+        result = InferenceResult(
+            text='{"terms": ["latency_cost"]}',
+            model="test",
+        )
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {"allowed": True}
+
+        mock_client = AsyncMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+        mock_client.post = AsyncMock(return_value=mock_resp)
+
+        with patch.dict(
+            "os.environ",
+            {
+                "GUARDIAN_URL": "http://localhost:8081",
+                "GUARDIAN_API_KEY": "test-key-123",
+            },
+        ):
+            with patch("httpx.AsyncClient", return_value=mock_client):
+                validated = await _validate_with_guardian(result)
+
+        assert validated is not None
+        sent_kwargs = mock_client.post.call_args.kwargs
+        assert sent_kwargs.get("headers", {}).get("X-API-Key") == "test-key-123"
+
+    @pytest.mark.asyncio
+    async def test_guardian_no_api_key_sends_no_header(self):
+        """Without GUARDIAN_API_KEY no header is sent (older guardians and
+        opted-out configs keep working unchanged)."""
+        result = InferenceResult(
+            text='{"terms": ["latency_cost"]}',
+            model="test",
+        )
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {"allowed": True}
+
+        mock_client = AsyncMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+        mock_client.post = AsyncMock(return_value=mock_resp)
+
+        with patch.dict("os.environ", {"GUARDIAN_URL": "http://localhost:8081"}, clear=True):
+            with patch("httpx.AsyncClient", return_value=mock_client):
+                validated = await _validate_with_guardian(result)
+
+        assert validated is not None
+        sent_kwargs = mock_client.post.call_args.kwargs
+        assert "X-API-Key" not in sent_kwargs.get("headers", {})
+
+    @pytest.mark.asyncio
     async def test_fail_closed_blocks_when_guardian_unconfigured(self):
         """GUARDIAN_FAIL_CLOSED=1 without GUARDIAN_URL blocks the response."""
         result = InferenceResult(
