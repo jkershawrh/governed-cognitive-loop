@@ -34,7 +34,7 @@ spec:
         - name: quay-pull-secret
       containers:
         - name: gcl-app
-          image: quay.io/rh-ee-jkershaw/gcl-demo:latest
+          image: quay.io/your-namespace/gcl-demo:latest
           ports:
             - containerPort: 8000
               name: http
@@ -100,7 +100,7 @@ spec:
               cpu: 500m
               memory: 512Mi
         - name: guardian
-          image: quay.io/rh-ee-jkershaw/guardian:latest
+          image: quay.io/your-namespace/guardian:latest
           ports:
             - containerPort: 8081
           env:

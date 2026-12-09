@@ -51,9 +51,9 @@ curl -X POST http://localhost:8000/api/v1/scenario/seed \
 ## Deploy to OpenShift (Oberon)
 
 ```bash
-# Build and push
-podman build --platform linux/amd64 --build-arg GCL_BUILD_COMMIT=$(git rev-parse HEAD) -t quay.io/rh-ee-jkershaw/gcl-demo:latest -f Containerfile .
-podman push quay.io/rh-ee-jkershaw/gcl-demo:latest
+# Build and push (substitute your own registry namespace)
+podman build --platform linux/amd64 --build-arg GCL_BUILD_COMMIT=$(git rev-parse HEAD) -t quay.io/your-namespace/gcl-demo:latest -f Containerfile .
+podman push quay.io/your-namespace/gcl-demo:latest
 
 # Deploy
 export KUBECONFIG=/tmp/oberon.kubeconfig

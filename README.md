@@ -87,6 +87,8 @@ The legacy response is transport acknowledgement only and never verified executi
 
 Live-control endpoints (`/api/v1/reset`, `/api/v1/scenario/seed`, `/api/v1/scenario/step/{step_index}`, and `/api/v1/classify-prompt`) are needed by the ecosystem stress harness against deployed instances. In production they fail closed unless `GCL_CONTROL_BEARER_TOKEN` is configured, and then accept only that exact credential.
 
+Read endpoints (`/api/v1/cycles`, `/api/v1/cycles/{id}`, `/api/v1/cycles/{id}/chain`, `/api/v1/sampler/summary`, and `/api/v1/modelplane/status`) are intentionally unauthenticated so the bundled frontend and local development work. A production deployment must keep the API behind a network boundary (ClusterIP plus NetworkPolicy) so only trusted callers can reach them.
+
 ## Current evidence level
 
 The repository has executable unit, property, scenario, DecisionPackage, CloudEvent, fleet transport, and security-boundary tests (891 passing). An 8-phase ecosystem stress test exercised the full 4-system platform on the Oberon cluster: 42/48 passed, including pressure testing at 50 concurrent governance cycles (0 errors), a 300-cycle soak (0 errors, 1.2x latency drift), degradation testing across all 6 scenarios, and pen testing with 0 vulnerabilities found.
